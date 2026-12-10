@@ -134,7 +134,7 @@
       analyser = actx.createAnalyser(); analyser.fftSize = 4096; analyser.smoothingTimeConstant = 0.3; actx.createMediaStreamSource(stream).connect(analyser);
       tbuf = new Float32Array(analyser.fftSize); fbuf = new Float32Array(analyser.frequencyBinCount); msg.style.display = 'none'; btn.style.display = 'none';
       await listDevices(stream.getAudioTracks()[0].getSettings().deviceId);
-    } catch (e) { fail('Entrée audio indisponible : ' + e.message); }
+    } catch (e) { fail('Entrée audio indisponible : ' + e.message); btn.style.display = 'block'; }
   }
   async function listDevices(current) {
     const ins = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
@@ -143,10 +143,21 @@
   }
   sel.addEventListener('change', () => startMic(sel.value));
   if (navigator.mediaDevices) navigator.mediaDevices.addEventListener('devicechange', () => { if (stream) listDevices(sel.value); });
-  // Plein écran uniquement : le premier clic active le micro ET passe en plein écran ; double-clic sur l'image = entrer / sortir (Échap sort aussi)
-  const toggleFs = () => { const el = document.documentElement; if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else (el.requestFullscreen || el.webkitRequestFullscreen).call(el); };
-  btn.addEventListener('click', () => { try { if (!document.fullscreenElement) toggleFs(); } catch (e) {} startMic(); });
+  // Ouverture automatique : le micro démarre dès le chargement (le navigateur ne demande l'autorisation qu'une fois) ;
+  // le plein écran, lui, ne peut être demandé par un navigateur qu'après un geste : le premier clic / toucher / touche l'enclenche
+  const inFs = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const enterFs = () => { const el = document.documentElement; try { (el.requestFullscreen || el.webkitRequestFullscreen).call(el); } catch (e) {} };
+  const toggleFs = () => { if (inFs()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else enterFs(); };
+  const firstGesture = e => {
+    if (e.target && e.target.closest && e.target.closest('#bar')) return;      // régler le gain ne doit pas déclencher le plein écran
+    if (actx && actx.state === 'suspended') actx.resume();
+    if (!inFs()) enterFs();
+    ['pointerdown', 'keydown', 'touchend'].forEach(ev => removeEventListener(ev, firstGesture, true));
+  };
+  ['pointerdown', 'keydown', 'touchend'].forEach(ev => addEventListener(ev, firstGesture, true));
+  btn.addEventListener('click', () => startMic());     // secours : si l'autorisation du micro a été refusée ou n'est pas encore donnée
   canvas.addEventListener('dblclick', toggleFs);
+  btn.style.display = 'none'; startMic();
 
   const scale = () => { const cw = canvas.clientWidth || 1, ch = canvas.clientHeight || 1; return Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2.6e6 / (cw * ch))); };
   function resize() { const d = scale(); canvas.width = Math.round(canvas.clientWidth * d); canvas.height = Math.round(canvas.clientHeight * d); gl.viewport(0, 0, canvas.width, canvas.height); }
